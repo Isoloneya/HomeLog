@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.expo/
+.env*
+!.env.example
+*.tsbuildinfo
+supabase/.temp/
+supabase/.branches/
+dist/
+*.log
+.vercel/
+android/
+ios/
+next-env.d.ts

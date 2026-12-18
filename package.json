@@ -1,0 +1,27 @@
+{
+  "name": "homelog",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "npm ci && node setup.mjs",
+    "web": "npm run dev -w apps/web",
+    "mobile": "npm start -w apps/mobile",
+    "build": "npm run build -w apps/web",
+    "check": "tsc --noEmit -p apps/web && tsc --noEmit -p apps/mobile",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@types/node": "^24",
+    "@types/react": "~19.2.0",
+    "deno": "^2.9.9",
+    "playwright": "^1.56.0",
+    "prettier": "^3",
+    "supabase": "^2.80.0",
+    "tsx": "^4",
+    "typescript": "5.9.3"
+  }
+}

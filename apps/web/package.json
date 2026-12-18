@@ -1,0 +1,19 @@
+{
+  "name": "@homelog/web",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3179",
+    "build": "next build --webpack",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@homelog/shared": "*",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "next": "^16.2.0",
+    "lucide-react": "^0.575.0",
+    "tailwindcss": "^4",
+    "@tailwindcss/postcss": "^4",
+    "@types/react-dom": "^19"
+  }
+}
