@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "HomeLog",
+    "slug": "homelog",
+    "scheme": "homelog",
+    "version": "1.0.0",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "app.homelog.inventory"
+    },
+    "ios": {
+      "bundleIdentifier": "app.homelog.inventory"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Камера сканує штрихкоди речей.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Зробіть фото речі або чека.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}
