@@ -1,11 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 Deno.serve(async (request) => {
-  const secret = Deno.env.get("CRON_SECRET");
-  if (
-    !secret ||
-    request.method !== "POST" ||
-    request.headers.get("x-cron-secret") !== secret
-  )
+  const secret = request.headers.get("x-cron-secret");
+  if (!secret || request.method !== "POST")
     return new Response(null, { status: 403 });
   const db = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -13,6 +9,9 @@ Deno.serve(async (request) => {
     { auth: { persistSession: false } },
   );
   try {
+    const auth = await db.rpc("homelog_cron_authorized", { candidate: secret });
+    if (auth.error || auth.data !== true)
+      return new Response(null, { status: 403 });
     let failed = 0;
     for (let offset = 0; ; offset += 100) {
       const { data, error } = await db

@@ -20,7 +20,7 @@ test("RLS, single-use invites, ownership, validation, storage paths and cascades
  grant select,insert on storage.objects to authenticated;
  create table storage.buckets(id text,name text,public boolean,file_size_limit int,allowed_mime_types text[]);`);
   await db.exec(
-    readFileSync("supabase/migrations/20261218221101_homelog.sql", "utf8"),
+    readFileSync("supabase/migrations/20261219132827_homelog.sql", "utf8"),
   );
   await login(0);
   const h = await one("insert into homes(name) values('Home') returning id");
