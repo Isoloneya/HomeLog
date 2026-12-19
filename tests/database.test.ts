@@ -70,13 +70,37 @@ test("RLS, single-use invites, ownership, validation, storage paths and cascades
     /permission/,
   );
   await sql("insert into push_tokens(token) values('device')");
+  // Freeze Kyiv's calendar for the anniversary boundary, including leap years.
+  await db.exec(`reset role;
+    create or replace function private.today() returns date language sql stable
+    set search_path='' as $$ select date '2025-01-29' $$;
+    set role authenticated;`);
+  await sql("update items set purchased_on='2024-02-29', warranty_months=12");
   await sql(
-    `insert into reminders(item_id,title,due_on) values('${id}','Filter',private.today())`,
+    `insert into reminders(item_id,title,due_on) values
+       ('${id}','Filter',private.today()),
+       ('${id}','Done',private.today()),
+       ('${id}','Tomorrow',private.today()+1)`,
   );
+  await sql("update reminders set done=true where title='Done'");
   await db.exec("set role service_role");
   assert.equal(
-    await one("select body from daily_notifications()"),
+    await one(
+      "select body from daily_notifications() where title='Обслуговування'",
+    ),
     "Monitor · Filter",
+  );
+  assert.equal(
+    await one(
+      "select count(*) from daily_notifications() where title='Обслуговування'",
+    ),
+    1,
+  );
+  assert.equal(
+    await one(
+      "select count(*) from daily_notifications() where title='Гарантія закінчується за 30 днів' and token='device'",
+    ),
+    1,
   );
   await db.exec("reset role");
   const expired = await one(

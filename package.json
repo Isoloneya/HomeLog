@@ -11,7 +11,7 @@
     "mobile": "npm start -w apps/mobile",
     "build": "npm run build -w apps/web",
     "check": "tsc --noEmit -p apps/web && tsc --noEmit -p apps/mobile",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts && deno test --node-modules-dir=manual tests/push.deno.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",

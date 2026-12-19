@@ -40,6 +40,10 @@ export const empty: Snapshot = {
 };
 export function message(e: unknown) {
   const error = e as { code?: string; message?: string };
+  if (error.message === "push_project_missing")
+    return "Для сповіщень потрібно підключити проєкт Expo EAS.";
+  if (error.message === "push_permission_denied")
+    return "Дозвольте сповіщення для HomeLog у налаштуваннях пристрою.";
   if (error.message === "invalid_invite" || error.code === "22P02")
     return "Запрошення недійсне, уже використане або прострочене.";
   if (error.code === "invalid_credentials") return "Невірна пошта або пароль.";

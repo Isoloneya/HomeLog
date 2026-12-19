@@ -89,14 +89,15 @@ export async function notifications(enable: boolean) {
     await Secure.deleteItemAsync("device");
     return;
   }
+  const projectId =
+    process.env.EXPO_PUBLIC_EAS_PROJECT_ID || Constants.easConfig?.projectId;
+  if (!projectId) throw new Error("push_project_missing");
   await Notifications.setNotificationChannelAsync("default", {
     name: "Нагадування",
     importance: Notifications.AndroidImportance.HIGH,
   });
-  if (!(await Notifications.requestPermissionsAsync()).granted) throw Error();
-  const projectId =
-    process.env.EXPO_PUBLIC_EAS_PROJECT_ID || Constants.easConfig?.projectId;
-  if (!projectId) throw Error();
+  if (!(await Notifications.requestPermissionsAsync()).granted)
+    throw new Error("push_permission_denied");
   const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
   await api!.device(token);
   await Secure.setItemAsync("device", token);
