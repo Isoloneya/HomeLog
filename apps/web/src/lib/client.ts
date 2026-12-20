@@ -2,9 +2,15 @@ import { createClient, repository, type Snapshot } from "@homelog/shared";
 import { demo } from "./demo";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
   key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-export const db = url && key ? createClient(url, key) : null;
+export const db =
+  process.env.NEXT_PUBLIC_USE_CLOUD === "true" && url && key
+    ? createClient(url, key)
+    : null;
 export const live = db ? repository(db) : null;
 export const api = live || demo;
+export async function currentUserId() {
+  return db ? (await db.auth.getSession()).data.session?.user.id : "demo";
+}
 export async function catalog(uid: string, home: string) {
   const key = "homelog:" + uid + ":" + home;
   try {

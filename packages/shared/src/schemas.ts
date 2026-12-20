@@ -14,7 +14,16 @@ const date = z.iso
   .date("Вкажіть дату РРРР-ММ-ДД")
   .refine((d) => d >= "1900-01-01", "Вкажіть дату з 1900 року");
 const number = z
-  .union([z.number(), z.string().trim().min(1)], { error: "Вкажіть число" })
+  .union(
+    [
+      z.number(),
+      z
+        .string()
+        .trim()
+        .regex(/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/, "Вкажіть число"),
+    ],
+    { error: "Вкажіть число" },
+  )
   .transform((x) => Number(String(x).replace(",", ".")));
 const amount = number.pipe(
   z
@@ -62,6 +71,13 @@ export const fileSchema = z.object({
   }),
   size: z.number().positive("Порожній файл").max(10485760, "Файл понад 10 МБ"),
 });
+export function invalidPhoto(kind: unknown, path: unknown) {
+  return (
+    kind === "Фото" &&
+    typeof path === "string" &&
+    /^(?:data:application\/pdf[;,])|\.pdf(?:$|[?#])/i.test(path)
+  );
+}
 export type Table = keyof typeof schemas;
 export type Row<T extends Table> = z.output<(typeof schemas)[T]> & {
   id: string;

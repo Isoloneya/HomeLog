@@ -26,6 +26,7 @@ export type Change = {
   table: Table | "invites" | "home_members";
   id?: string;
   values?: Record<string, string>;
+  original?: Record<string, unknown>;
   home: string;
   item?: string;
   finish?: Reminder;
@@ -40,6 +41,11 @@ export const empty: Snapshot = {
 };
 export function message(e: unknown) {
   const error = e as { code?: string; message?: string };
+  if (error.message === "photo_type") return "Для фото виберіть JPEG або PNG.";
+  if (error.message === "outdated")
+    return "Запис змінився. Оновіть каталог і спробуйте ще раз.";
+  if (e instanceof Error && e.name === "QuotaExceededError")
+    return "Бракує місця. Звільніть пам’ять і спробуйте ще раз.";
   if (error.message === "push_project_missing")
     return "Для сповіщень потрібно підключити проєкт Expo EAS.";
   if (error.message === "push_permission_denied")

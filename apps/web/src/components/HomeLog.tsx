@@ -27,8 +27,8 @@ import {
   type Change,
   type Table,
 } from "@homelog/shared";
-import { api, db, catalog, live, logout } from "../lib/client";
-import { Form, Auth, titles, type Editor } from "./Forms";
+import { api, db, catalog, live, logout, currentUserId } from "../lib/client";
+import { Form, Auth, titles, clearDraft, type Editor } from "./Forms";
 import { Catalog, Picture, Stats, Status } from "./Catalog";
 export default function HomeLog() {
   const path = typeof window === "undefined" ? "" : window.location.pathname;
@@ -61,10 +61,11 @@ export default function HomeLog() {
     async function init() {
       const redirect = new URLSearchParams(location.search).get("next");
       if (redirect && /^\/invite\/[a-f0-9-]+$/.test(redirect)) after(redirect);
-      if (auth) return;
-      const u = db
-        ? (await db.auth.getSession()).data.session?.user.id
-        : "demo";
+      if (auth) {
+        if (!db) location.replace("/homes/demo");
+        return;
+      }
+      const u = await currentUserId();
       if (!active) return;
       if (!u) {
         location.replace("/login?next=" + encodeURIComponent(path));
@@ -109,14 +110,20 @@ export default function HomeLog() {
     }
   }
   function save(change: Partial<Change>) {
-    if (offline) {
+    if (offline && db) {
       report("Відновіть зв’язок для внесення змін.");
       return;
     }
     if (change.remove && !confirm("Видалити запис і всі пов’язані дані?"))
       return;
     run(async () => {
-      await api.mutate({ home, item: itemId, ...change } as Change);
+      await api.mutate({
+        home,
+        item: change.finish?.item_id || editor?.row?.item_id || itemId,
+        original: editor?.row,
+        ...change,
+      } as Change);
+      if (editor) clearDraft(editor);
       edit(undefined);
       if (change.remove && change.table === "items") {
         location.assign(base);
@@ -129,7 +136,11 @@ export default function HomeLog() {
     report("");
     edit({ table, row });
   }
-  function controls(table: Table, row: { id: string }, canDelete = true) {
+  function controls(
+    table: Table,
+    row: { id: string; item_id?: string },
+    canDelete = true,
+  ) {
     return (
       <div className="actions">
         <button aria-label="Редагувати" onClick={() => add(table, row)}>
@@ -138,7 +149,14 @@ export default function HomeLog() {
         {canDelete && (
           <button
             aria-label="Видалити"
-            onClick={() => save({ table, id: row.id, remove: true })}
+            onClick={() =>
+              save({
+                table,
+                item: row.item_id || itemId,
+                id: row.id,
+                remove: true,
+              })
+            }
           >
             <Trash2 />
           </button>
@@ -154,7 +172,7 @@ export default function HomeLog() {
           <button
             className="done"
             aria-label="Виконано"
-            disabled={offline || busy}
+            disabled={(!!db && offline) || busy}
             onClick={() => save({ table: "reminders", finish: r, id: r.id })}
           >
             <Check />
@@ -249,10 +267,10 @@ export default function HomeLog() {
           {uid && (
             <button
               className="avatar"
-              title={db ? "Вийти" : "Локальна демонстрація"}
+              title={db ? "Вийти" : "Дані зберігаються в цьому браузері"}
               onClick={() => (db ? logout(uid) : location.assign("/homes"))}
             >
-              {db ? <LogOut size={18} /> : "Демо"}
+              {db ? <LogOut size={18} /> : "Лок."}
             </button>
           )}
         </div>
@@ -260,7 +278,9 @@ export default function HomeLog() {
       <main className="wrap">
         {offline && (
           <div className="notice">
-            Офлайн · Збережена копія. Для змін відновіть зв’язок.
+            {db
+              ? "Офлайн · Збережена копія. Для змін відновіть зв’язок."
+              : "Офлайн · Зміни зберігаються на цьому пристрої."}
           </div>
         )}
         {error && !editor && <em role="alert">{error}</em>}
@@ -485,7 +505,7 @@ export default function HomeLog() {
               report("");
             }}
             save={save}
-            busy={busy || offline}
+            busy={busy || (!!db && offline)}
             error={error}
           />
         )}

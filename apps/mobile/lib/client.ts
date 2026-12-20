@@ -1,4 +1,6 @@
 import * as Secure from "expo-secure-store";
+import { AppState } from "react-native";
+import { deviceCatalog } from "./local";
 import Cache from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
@@ -38,7 +40,7 @@ const storage = {
   },
 };
 export const db =
-  url && key
+  process.env.EXPO_PUBLIC_USE_CLOUD === "true" && url && key
     ? createClient(url, key, {
         auth: {
           storage,
@@ -48,8 +50,26 @@ export const db =
         },
       })
     : null;
-export const api = db && repository(db);
+export const cloud = db && repository(db);
+export const api = cloud ?? deviceCatalog;
+export function watchSession(user: (id: string) => void) {
+  const client = db;
+  if (!client) return;
+  const {
+    data: { subscription },
+  } = client.auth.onAuthStateChange((_, s) => user(s?.user.id || ""));
+  const state = AppState.addEventListener("change", (s) =>
+    s === "active"
+      ? client.auth.startAutoRefresh()
+      : client.auth.stopAutoRefresh(),
+  );
+  return () => {
+    subscription.unsubscribe();
+    state.remove();
+  };
+}
 export async function snapshot(uid: string, home: string) {
+  if (!cloud) return { data: await deviceCatalog.load(home), offline: false };
   const name = "catalog:" + uid + ":" + home;
   try {
     const data = await api!.load(home);
@@ -85,7 +105,7 @@ export async function authenticate(
 export async function notifications(enable: boolean) {
   if (!enable) {
     const old = await Secure.getItemAsync("device");
-    if (old) await api!.device(old, true);
+    if (old) await cloud!.device(old, true);
     await Secure.deleteItemAsync("device");
     return;
   }
@@ -99,7 +119,7 @@ export async function notifications(enable: boolean) {
   if (!(await Notifications.requestPermissionsAsync()).granted)
     throw new Error("push_permission_denied");
   const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  await api!.device(token);
+  await cloud!.device(token);
   await Secure.setItemAsync("device", token);
 }
 export async function logout() {

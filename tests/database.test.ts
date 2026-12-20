@@ -70,7 +70,6 @@ test("RLS, single-use invites, ownership, validation, storage paths and cascades
     /permission/,
   );
   await sql("insert into push_tokens(token) values('device')");
-  // Freeze Kyiv's calendar for the anniversary boundary, including leap years.
   await db.exec(`reset role;
     create or replace function private.today() returns date language sql stable
     set search_path='' as $$ select date '2025-01-29' $$;

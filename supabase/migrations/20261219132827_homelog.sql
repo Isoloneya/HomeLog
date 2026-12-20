@@ -140,8 +140,6 @@ begin
 end $$;
 create trigger check_file before insert or update of kind on public.documents for each row execute function private.verify_document();
 
-
--- Only the scheduled worker may read device addresses across households.
 create function public.daily_notifications()
  returns table(token text,title text,body text)
  language sql stable security invoker set search_path='' as $$
@@ -161,7 +159,6 @@ grant usage on schema private to service_role;
 revoke all on function public.daily_notifications() from public,anon,authenticated;
 grant execute on function public.daily_notifications() to service_role;
 
--- Recover uploads interrupted between the two Storage and PostgREST calls.
 create function public.queue_orphans() returns void language sql security definer set search_path='' as $$
  insert into public.file_cleanup(file_path)
  select o.name from storage.objects o where o.bucket_id='documents'

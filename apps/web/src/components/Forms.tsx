@@ -6,6 +6,7 @@ import {
   options,
   validate,
   fileSchema,
+  invalidPhoto,
   type Table,
   type Change,
   message,
@@ -19,6 +20,30 @@ export const titles = {
   service_records: "Обслуговування",
 };
 export type Editor = { table: Table; row?: Record<string, unknown> };
+function draftKey(table: Table, row?: Record<string, unknown>) {
+  return JSON.stringify(["homelog", location.pathname, table, row?.id]);
+}
+export function clearDraft({ table, row }: Editor) {
+  if (!db)
+    try {
+      sessionStorage.removeItem(draftKey(table, row));
+    } catch {}
+}
+function loadDraft(table: Table, row?: Record<string, unknown>) {
+  const initial = defaults(table, row);
+  if (!db)
+    try {
+      const stored = JSON.parse(
+        sessionStorage.getItem(draftKey(table, row)) || "null",
+      );
+      if (
+        stored &&
+        Object.keys(initial).every((k) => typeof stored[k] === "string")
+      )
+        return { values: stored as Record<string, string>, restored: true };
+    } catch {}
+  return { values: initial, restored: false };
+}
 export function Form({
   editor: { table, row },
   close,
@@ -32,7 +57,19 @@ export function Form({
   busy: boolean;
   error: string;
 }) {
-  const [values, set] = useState(() => defaults(table, row));
+  const [initial] = useState(() => loadDraft(table, row));
+  const [values, set] = useState(initial.values);
+  const [draftError, warn] = useState(false);
+  function update(next: Record<string, string>) {
+    set(next);
+    if (!db)
+      try {
+        sessionStorage.setItem(draftKey(table, row), JSON.stringify(next));
+        warn(false);
+      } catch {
+        warn(true);
+      }
+  }
   const [file, pick] = useState<File>();
   const [dirty, touch] = useState(false);
   const errors = validate(table, values);
@@ -46,7 +83,9 @@ export function Form({
         : file.type === "application/pdf" && values.kind === "Фото"
           ? "Оберіть JPEG або PNG"
           : ""
-    : "";
+    : table === "documents" && invalidPhoto(values.kind, row?.file_path)
+      ? "Для фото виберіть JPEG або PNG."
+      : "";
   return (
     <div className="shade">
       <form
@@ -70,17 +109,26 @@ export function Form({
             type="button"
             aria-label="Закрити"
             disabled={busy}
-            onClick={close}
+            onClick={() => {
+              clearDraft({ table, row });
+              close();
+            }}
           >
             <X />
           </button>
         </div>
+        {initial.restored && (
+          <p>Чернетку відновлено.{upload && " Виберіть файл повторно."}</p>
+        )}
+        {draftError && (
+          <em>Не вдалося зберегти чернетку. Не закривайте форму.</em>
+        )}
         <fieldset disabled={busy} className={table === "items" ? "fields" : ""}>
           {Object.entries(values).map(([k, v]) => {
             const attr = {
               value: v,
               onChange: (e: { target: { value: string } }) =>
-                set({ ...values, [k]: e.target.value }),
+                update({ ...values, [k]: e.target.value }),
               onBlur: () => touch(true),
             };
             return (
@@ -106,6 +154,7 @@ export function Form({
                   />
                 )}
                 {dirty && <em>{errors[k]}</em>}
+                {k === "kind" && !upload && problem && <em>{problem}</em>}
               </label>
             );
           })}

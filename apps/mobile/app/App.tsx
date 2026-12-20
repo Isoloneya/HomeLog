@@ -5,13 +5,14 @@ import {
   SafeAreaView,
   Alert,
   Linking,
-  AppState,
+  Share,
   StatusBar,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
 import {
   empty,
+  localUser,
   upcoming,
   warranty,
   filterItems,
@@ -24,17 +25,20 @@ import {
 } from "@homelog/shared";
 import {
   api,
+  cloud,
   db,
   snapshot,
+  watchSession,
   notifications,
   authenticate,
   logout,
 } from "../lib/client";
 import { Button, Label, Input, Card, useTheme } from "../components/Controls";
 import { Editor, type Draft } from "../components/Editor";
+import { clearDraft } from "../lib/drafts";
 export default function App() {
   const c = useTheme();
-  const [uid, user] = useState(""),
+  const [uid, user] = useState(db ? "" : localUser),
     [home, select] = useState(""),
     [itemId, open] = useState(""),
     [data, set] = useState(empty);
@@ -50,19 +54,17 @@ export default function App() {
   const current = data.homes.find((h) => h.id === home);
   const item = data.items.find((i) => i.id === itemId);
   const owner = current?.created_by === uid;
-  useEffect(() => {
-    if (!db) return;
-    const {
-      data: { subscription },
-    } = db.auth.onAuthStateChange((_, s) => user(s?.user.id || ""));
-    const state = AppState.addEventListener("change", (s) =>
-      s === "active" ? db!.auth.startAutoRefresh() : db!.auth.stopAutoRefresh(),
-    );
-    return () => {
-      subscription.unsubscribe();
-      state.remove();
-    };
-  }, []);
+  const results = filterItems(data.items, q);
+  const draftKey =
+    !db && draft
+      ? JSON.stringify([
+          "homelog-draft",
+          home,
+          draft.table,
+          draft.row?.id || itemId,
+        ])
+      : "";
+  useEffect(() => watchSession(user), []);
   async function refresh(id = home) {
     const r = await snapshot(uid, id);
     set(r.data);
@@ -110,27 +112,40 @@ export default function App() {
   }
   function mutate(v: Partial<Change>) {
     run(async () => {
-      const result = await api!.mutate({ home, item: itemId, ...v } as Change);
+      const result = await api.mutate({
+        home,
+        item: v.finish?.item_id || draft?.row?.item_id || itemId,
+        original: draft?.row,
+        ...v,
+      } as Change);
       if (v.table === "items" && !v.remove && !v.id && v.file) {
         try {
-          await api!.mutate({
-            home,
-            item: result.id,
-            table: "documents",
-            values: { kind: "Фото" },
-            file: v.file,
-          });
+          if (cloud)
+            await cloud.mutate({
+              home,
+              item: result.id,
+              table: "documents",
+              values: { kind: "Фото" },
+              file: v.file,
+            });
         } catch {
           report("Річ збережено. Додайте фото повторно в документах.");
         }
         open(result.id);
       }
-      if (v.table === "items" && v.remove) open("");
+      if ((v.table === "items" || v.table === "homes") && v.remove) open("");
+      if (draftKey) await clearDraft(draftKey);
       edit(undefined);
-      await refresh();
+      await refresh(
+        v.table === "homes" && !v.remove && !v.id ? result.id : home,
+      );
     });
   }
-  function actions(table: Table, row: { id: string }, allow = true) {
+  function actions(
+    table: Table,
+    row: { id: string; item_id?: string },
+    allow = true,
+  ) {
     if (offline) return null;
     return (
       <View style={{ flexDirection: "row" }}>
@@ -139,14 +154,26 @@ export default function App() {
           <Button
             text="Видалити"
             on={() =>
-              Alert.alert("Видалити запис?", "", [
-                { text: "Скасувати" },
-                {
-                  text: "Видалити",
-                  style: "destructive",
-                  onPress: () => mutate({ table, id: row.id, remove: true }),
-                },
-              ])
+              Alert.alert(
+                table === "homes" ? "Видалити дім?" : "Видалити запис?",
+                table === "homes"
+                  ? "Буде видалено всі речі, документи й нагадування цього дому."
+                  : "",
+                [
+                  { text: "Скасувати" },
+                  {
+                    text: "Видалити",
+                    style: "destructive",
+                    onPress: () =>
+                      mutate({
+                        table,
+                        item: row.item_id || itemId,
+                        id: row.id,
+                        remove: true,
+                      }),
+                  },
+                ],
+              )
             }
           />
         )}
@@ -187,50 +214,63 @@ export default function App() {
   const homes = (
     <>
       <Label big>Мої доми</Label>
+      {!data.homes.length && (
+        <Label>Створіть перший дім, щоб додати речі.</Label>
+      )}
       {data.homes.map((h) => (
-        <Button
-          key={h.id}
-          text={h.name}
-          on={() =>
-            run(async () => {
-              await refresh(h.id);
-              change("Речі");
-            })
-          }
-        />
+        <Card key={h.id}>
+          <Button
+            text={h.name}
+            on={() =>
+              run(async () => {
+                await refresh(h.id);
+                change("Речі");
+              })
+            }
+          />
+          {h.created_by === uid && actions("homes", h)}
+        </Card>
       ))}
       {add("homes", "Створити дім")}
-      <Input
-        placeholder="Посилання-запрошення"
-        value={token}
-        onChangeText={invite}
-        autoCapitalize="none"
-      />
-      <Button
-        text="Приєднатися"
-        disabled={!token || busy || offline}
-        on={() =>
-          run(async () => {
-            await refresh(await api!.join(token.trim().split("/").pop()!));
-            invite("");
-            change("Речі");
-          })
-        }
-      />
-      <Label big>Сповіщення</Label>
-      {[true, false].map((b) => (
-        <Button
-          key={String(b)}
-          text={b ? "Увімкнути push" : "Вимкнути push"}
-          on={() =>
-            run(async () => {
-              await notifications(b);
-              report(b ? "Сповіщення увімкнено" : "Сповіщення вимкнено");
-            })
-          }
-        />
-      ))}
-      <Button text="Вийти" on={() => run(logout)} />
+      {!db ? (
+        <Label>Дані зберігаються лише на цьому пристрої.</Label>
+      ) : (
+        <>
+          <Input
+            placeholder="Посилання-запрошення"
+            value={token}
+            onChangeText={invite}
+            autoCapitalize="none"
+          />
+          <Button
+            text="Приєднатися"
+            disabled={!token || busy || offline}
+            on={() =>
+              run(async () => {
+                await refresh(
+                  await cloud!.join(token.trim().split("/").pop()!),
+                );
+                invite("");
+                change("Речі");
+              })
+            }
+          />
+          <Label big>Сповіщення</Label>
+          {[true, false].map((b) => (
+            <Button
+              key={String(b)}
+              text={b ? "Увімкнути push" : "Вимкнути push"}
+              on={() =>
+                run(async () => {
+                  await notifications(b);
+                  report(b ? "Сповіщення увімкнено" : "Сповіщення вимкнено");
+                })
+              }
+            />
+          ))}
+          <Button text="Вийти" on={() => run(logout)} />
+        </>
+      )}
     </>
   );
   return (
@@ -259,12 +299,7 @@ export default function App() {
             />
           )}
           {!!error && !draft && <Label>{error}</Label>}
-          {!db ? (
-            <Label>
-              Налаштуйте EXPO_PUBLIC_SUPABASE_URL і
-              EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY у файлі apps/mobile/.env.
-            </Label>
-          ) : !uid ? (
+          {!uid ? (
             <>
               <Input
                 placeholder="Електронна пошта"
@@ -293,10 +328,13 @@ export default function App() {
             </>
           ) : draft ? (
             <Editor
+              key={draftKey}
+              draftKey={draftKey}
               draft={draft}
               busy={busy}
               error={error}
               close={() => {
+                if (draftKey) void clearDraft(draftKey);
                 edit(undefined);
                 report("");
               }}
@@ -339,22 +377,34 @@ export default function App() {
                 {actions("items", item, owner || item.created_by === uid)}
               </Card>
               {add("documents", "Додати документ")}
+              {!item.documents.length && (
+                <Label>Додайте фото, чек або інструкцію.</Label>
+              )}
               {item.documents.map((d) => (
                 <Card key={d.id}>
                   <Button
                     text={d.kind}
                     on={() =>
-                      run(async () =>
-                        Linking.openURL(await api!.signed(d.file_path)),
-                      )
+                      run(async () => {
+                        const url = await api.signed(d.file_path);
+                        if (!db && Platform.OS === "ios")
+                          return Share.share({ url });
+                        return Linking.openURL(url);
+                      })
                     }
                   />
                   {actions("documents", d)}
                 </Card>
               ))}
               {add("reminders", "Додати нагадування")}
+              {!item.reminders.length && (
+                <Label>Заплануйте перше нагадування.</Label>
+              )}
               {item.reminders.map((r) => reminder(r))}
               {add("service_records", "Додати обслуговування")}
+              {!item.service_records.length && (
+                <Label>Запишіть витрати на ремонт чи догляд.</Label>
+              )}
               {item.service_records.map((s) => (
                 <Card key={s.id}>
                   <Label>
@@ -373,7 +423,7 @@ export default function App() {
                 onChangeText={search}
               />
               {add("items", "Додати річ")}
-              {filterItems(data.items, q).map((i) => (
+              {results.map((i) => (
                 <Card key={i.id}>
                   <Label big>{i.name}</Label>
                   <Label>
@@ -387,6 +437,12 @@ export default function App() {
               ))}
               {!data.items.length && (
                 <Label>Додайте першу річ до каталогу.</Label>
+              )}
+              {!!data.items.length && !results.length && (
+                <Card>
+                  <Label>Нічого не знайдено</Label>
+                  <Button text="Очистити пошук" on={() => search("")} />
+                </Card>
               )}
             </>
           )}
