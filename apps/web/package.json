@@ -8,12 +8,16 @@
   },
   "dependencies": {
     "@homelog/shared": "*",
+    "@tailwindcss/postcss": "^4",
+    "@types/react-dom": "^19",
+    "lucide-react": "^0.575.0",
+    "next": "^16.2.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "next": "^16.2.0",
-    "lucide-react": "^0.575.0",
-    "tailwindcss": "^4",
-    "@tailwindcss/postcss": "^4",
-    "@types/react-dom": "^19"
+    "tailwindcss": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
   }
 }

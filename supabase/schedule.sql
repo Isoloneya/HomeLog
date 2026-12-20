@@ -1,4 +1,3 @@
--- Run once after enabling Cron, pg_net and storing homelog_url + homelog_cron in Vault.
 select cron.schedule('homelog-daily','0 7 * * *',$job$
  select net.http_post(
  url:=(select decrypted_secret from vault.decrypted_secrets where name='homelog_url')||'/functions/v1/daily',
