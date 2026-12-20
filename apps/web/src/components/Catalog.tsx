@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   filterItems,
+  expenses,
   money,
   warranty,
   dateLabel,
@@ -126,7 +127,7 @@ export function Catalog({
           </i>
           <section>
             Загальна вартість
-            <strong>{money(items.reduce((n, i) => n + i.price, 0))}</strong>
+            <strong>{money(expenses(items).purchases)}</strong>
           </section>
         </div>
         <button onClick={() => status("На гарантії")}>
@@ -245,33 +246,12 @@ export function Catalog({
   );
 }
 export function Stats({ items }: { items: Item[] }) {
-  const rows: Record<
-    string,
-    { price: number; cost: number; category: string; year: string }
-  > = {};
-  for (const i of items) {
-    function group(d: string) {
-      const year = d.slice(0, 4);
-      return (rows[year + ":" + i.category] ??= {
-        year,
-        category: i.category,
-        price: 0,
-        cost: 0,
-      });
-    }
-    group(i.purchased_on).price += i.price;
-    for (const s of i.service_records) group(s.performed_on).cost += s.cost;
-  }
-  const values = Object.values(rows).sort((a, b) =>
-    b.year.localeCompare(a.year),
-  );
+  const { rows: values, total } = expenses(items);
   return (
     <>
       <h1>Статистика витрат</h1>
       <div className="panel">
-        <h2>
-          Разом · {money(values.reduce((n, r) => n + r.price + r.cost, 0))}
-        </h2>
+        <h2>Разом · {money(total)}</h2>
         {!items.length && "Додайте речі, щоб побачити витрати."}
         {values.map((r) => (
           <div className="entry" key={r.year + ":" + r.category}>

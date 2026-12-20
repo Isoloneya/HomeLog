@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { readDraft, writeDraft } from "../lib/drafts";
 import { Text, View, Image } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Camera from "expo-image-picker";
@@ -6,6 +7,7 @@ import * as Picker from "expo-document-picker";
 import {
   defaults,
   validate,
+  invalidPhoto,
   labels,
   options,
   type Table,
@@ -16,12 +18,14 @@ import { attachment } from "../lib/client";
 import { Label, Button, Input } from "./Controls";
 export type Draft = { table: Table; row?: Record<string, unknown> };
 export function Editor({
+  draftKey,
   draft: { table, row },
   save,
   close,
   busy,
   error,
 }: {
+  draftKey: string;
   draft: Draft;
   save: (values: Record<string, string>, file?: Attachment) => void;
   close: () => void;
@@ -37,14 +41,59 @@ export function Editor({
     [problem, warn] = useState("");
   const errors = validate(table, v);
   const doc = table === "documents" && !row;
+  const [loading, load] = useState(!!draftKey),
+    [notice, notify] = useState("");
+  const [picking, selecting] = useState(false);
+  const photoError =
+    table === "documents" &&
+    invalidPhoto(
+      v.kind,
+      row?.file_path ?? (file?.type === "application/pdf" ? "file.pdf" : ""),
+    );
+  useEffect(() => {
+    if (!draftKey) return;
+    let active = true;
+    readDraft(draftKey)
+      .then((saved) => {
+        if (
+          active &&
+          saved &&
+          Object.keys(defaults(table)).every(
+            (k) => typeof saved[k] === "string",
+          )
+        ) {
+          set(saved);
+          notify(
+            "Чернетку відновлено." + (doc ? " Виберіть файл повторно." : ""),
+          );
+        }
+      })
+      .catch(() => {
+        if (active) notify("Не вдалося прочитати чернетку.");
+      })
+      .finally(() => {
+        if (active) load(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [draftKey, table, doc]);
   function change(k: string, value: string) {
-    set((prev) => ({ ...prev, [k]: value }));
+    const next = { ...v, [k]: value };
+    set(next);
+    if (draftKey)
+      void writeDraft(draftKey, next).catch(() =>
+        notify("Не вдалося зберегти чернетку. Не закривайте форму."),
+      );
     touch(true);
   }
   async function choose(camera: boolean) {
+    selecting(true);
     try {
       warn("");
       if (camera && !(await Camera.requestCameraPermissionsAsync()).granted) {
+        pick(undefined);
+        show("");
         warn("Дозвольте доступ до камери.");
         return;
       }
@@ -59,12 +108,18 @@ export function Editor({
       pick(await attachment(a.uri, type));
       show(type === "application/pdf" ? "PDF" : a.uri);
     } catch (e) {
+      pick(undefined);
+      show("");
       warn(message(e));
+    } finally {
+      selecting(false);
     }
   }
+  if (loading) return <Label>Завантаження…</Label>;
   return (
     <>
       <Label big>{row ? "Редагування" : "Новий запис"}</Label>
+      {!!notice && <Label>{notice}</Label>}
       {Object.entries(v).map(([k, value]) => (
         <View key={k}>
           <Label>{labels[k]}</Label>
@@ -93,6 +148,11 @@ export function Editor({
           )}
           {touched && errors[k] && (
             <Text style={{ color: "#e45c63" }}>{errors[k]}</Text>
+          )}
+          {k === "kind" && photoError && (
+            <Text style={{ color: "#e45c63" }}>
+              Для фото виберіть JPEG або PNG.
+            </Text>
           )}
         </View>
       ))}
@@ -140,7 +200,7 @@ export function Editor({
       )}
       {!!(problem || error) && <Label>{problem || error}</Label>}
       <Button
-        disabled={busy}
+        disabled={busy || picking || photoError}
         primary
         text={busy ? "Збереження…" : "Зберегти"}
         on={() => {

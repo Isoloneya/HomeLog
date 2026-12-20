@@ -6,7 +6,10 @@
     "version": "1.0.0",
     "userInterfaceStyle": "automatic",
     "android": {
-      "package": "app.homelog.inventory"
+      "package": "app.homelog.inventory",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "ios": {
       "bundleIdentifier": "app.homelog.inventory"
@@ -28,6 +31,12 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "60fd228c-3aa0-4c20-b112-b0e1c2dc0d70"
+      }
+    },
+    "owner": "loneyashadow"
   }
 }

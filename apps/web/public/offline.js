@@ -1,4 +1,3 @@
-// The app shell contains no account data. Supabase requests and signed files bypass this cache.
 const name = "homelog-static-v1";
 self.addEventListener("install", (event) =>
   event.waitUntil(self.skipWaiting()),
@@ -21,7 +20,10 @@ self.addEventListener("fetch", (event) => {
   const request = event.request,
     url = new URL(request.url);
   if (url.origin !== self.location.origin || request.method !== "GET") return;
-  if (request.mode === "navigate" && /^\/homes(\/|$)/.test(url.pathname)) {
+  if (
+    request.mode === "navigate" &&
+    (url.pathname === "/" || /^\/homes(\/|$)/.test(url.pathname))
+  ) {
     event.respondWith(
       fetch(request).catch(() =>
         caches.open(name).then((c) => c.match("/homes")),
